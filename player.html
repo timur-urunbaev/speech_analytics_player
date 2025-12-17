@@ -98,28 +98,6 @@
     </div>
 
     <script src="{{ js_path | default('player.js') }}"></script>
-    <script>
-        // Sync with parent theme (Gradio)
-        function syncTheme() {
-            try {
-                const isDark = window.parent.document.documentElement.classList.contains('dark');
-                document.body.classList.toggle('dark', isDark);
-            } catch (e) {
-                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                    document.body.classList.add('dark');
-                }
-            }
-        }
-        syncTheme();
-        try {
-            new MutationObserver(syncTheme).observe(
-                window.parent.document.documentElement, 
-                { attributes: true, attributeFilter: ['class'] }
-            );
-        } catch (e) {
-            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
-        }
-    </script>
     {% if on_load_script %}
     <script>{{ on_load_script | safe }}</script>
     {% endif %}

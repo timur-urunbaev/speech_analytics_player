@@ -22,8 +22,6 @@ class ConversationPlayer {
         
         this.markers = [];
         this.speechSegments = { agent: [], customer: [] };
-        this.sessionId = window.PLAYER_SESSION_ID || null;
-        this.recordingId = window.PLAYER_RECORDING_ID || null;
         this.sensitivity = 0.02; // Default threshold (0-0.1 range)
         
         this.initElements();
@@ -31,18 +29,24 @@ class ConversationPlayer {
         this.bindEvents();
         this.handleResize();
         
-        // Load markers from API if session exists
-        if (this.sessionId) {
-            this.fetchMarkersFromAPI();
+        // Load initial data from window variables (set by Python template)
+        this.loadInitialData();
+    }
+    
+    loadInitialData() {
+        // Load markers if provided via template
+        if (window.PLAYER_MARKERS && Array.isArray(window.PLAYER_MARKERS)) {
+            this.markers = window.PLAYER_MARKERS;
+            this.renderMarkers();
         }
         
-        // Load audio from API if recording_id exists
-        if (this.recordingId) {
-            this.loadAudioFromAPI(this.recordingId);
+        // Load audio if URL provided via template
+        if (window.PLAYER_AUDIO_URL) {
+            this.loadAudioFromURL(window.PLAYER_AUDIO_URL);
         }
     }
     
-    async loadAudioFromAPI(recordingId) {
+    async loadAudioFromURL(url) {
         this.player.classList.add('loading');
         this.updateLoadingState('Loading audio...');
         
@@ -51,35 +55,16 @@ class ConversationPlayer {
                 await this.audioContext.resume();
             }
             
-            // Fetch audio from API
-            const response = await fetch(`/audio?recording_id=${encodeURIComponent(recordingId)}`);
+            const response = await fetch(url);
             
             if (!response.ok) {
-                throw new Error(`Failed to load audio: ${response.status} ${response.statusText}`);
+                throw new Error(`Failed to load audio: ${response.status}`);
             }
             
             const arrayBuffer = await response.arrayBuffer();
-            this.audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
+            await this.loadAudioBuffer(arrayBuffer);
             
-            // Analyze audio to detect speech segments
-            this.analyzeSpeechSegments();
-            
-            // Fetch markers for this recording if session matches
-            if (this.sessionId) {
-                await this.fetchMarkersFromAPI();
-            }
-            
-            // Draw everything
-            this.drawSpeechSegments();
-            this.renderMarkers();
-            this.updatePlayheadBounds();
-            
-            // Enable controls
-            this.playBtn.disabled = false;
-            this.totalTimeEl.textContent = this.formatTime(this.audioBuffer.duration);
-            this.resetPlayback();
-            
-            // Hide load button since audio is loaded via API
+            // Hide load button since audio is loaded via URL
             if (this.loadBtn) {
                 this.loadBtn.style.display = 'none';
             }
@@ -87,11 +72,26 @@ class ConversationPlayer {
             this.updateLoadingState(null);
             
         } catch (error) {
-            console.error('Error loading audio from API:', error);
+            console.error('Error loading audio:', error);
             this.updateLoadingState(`Error: ${error.message}`);
         } finally {
             this.player.classList.remove('loading');
         }
+    }
+    
+    async loadAudioBuffer(arrayBuffer) {
+        this.audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
+        
+        // Analyze and draw
+        this.analyzeSpeechSegments();
+        this.drawSpeechSegments();
+        this.renderMarkers();
+        this.updatePlayheadBounds();
+        
+        // Enable controls
+        this.playBtn.disabled = false;
+        this.totalTimeEl.textContent = this.formatTime(this.audioBuffer.duration);
+        this.resetPlayback();
     }
     
     updateLoadingState(message) {
@@ -214,12 +214,9 @@ class ConversationPlayer {
     }
     
     handleMessage(event) {
-        const { type, markers } = event.data || {};
+        const { type, markers, marker, audioUrl } = event.data || {};
         
         switch (type) {
-            case 'REFRESH_MARKERS':
-                this.fetchMarkersFromAPI();
-                break;
             case 'SET_MARKERS':
                 if (markers) {
                     this.setMarkers(markers);
@@ -229,26 +226,15 @@ class ConversationPlayer {
                 this.clearMarkers();
                 break;
             case 'ADD_MARKER':
-                if (event.data.marker) {
-                    this.addMarker(event.data.marker);
+                if (marker) {
+                    this.addMarker(marker);
                 }
                 break;
-        }
-    }
-    
-    async fetchMarkersFromAPI() {
-        if (!this.sessionId) return;
-        
-        try {
-            const response = await fetch(`/api/markers/${this.sessionId}`);
-            const data = await response.json();
-            
-            if (data.markers) {
-                this.markers = data.markers;
-                this.renderMarkers();
-            }
-        } catch (error) {
-            console.error('Failed to fetch markers:', error);
+            case 'LOAD_AUDIO':
+                if (audioUrl) {
+                    this.loadAudioFromURL(audioUrl);
+                }
+                break;
         }
     }
     
@@ -283,28 +269,11 @@ class ConversationPlayer {
             }
             
             const arrayBuffer = await file.arrayBuffer();
-            this.audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
-            
-            // Analyze audio to detect speech segments
-            this.analyzeSpeechSegments();
-            
-            // Generate demo markers if no session markers exist
-            if (this.markers.length === 0) {
-                this.generateDemoMarkers();
-            }
-            
-            // Draw everything
-            this.drawSpeechSegments();
-            this.renderMarkers();
-            this.updatePlayheadBounds();
-            
-            // Enable controls
-            this.playBtn.disabled = false;
-            this.totalTimeEl.textContent = this.formatTime(this.audioBuffer.duration);
-            this.resetPlayback();
+            await this.loadAudioBuffer(arrayBuffer);
             
         } catch (error) {
             console.error('Error loading audio:', error);
+            this.updateLoadingState(`Error: ${error.message}`);
         } finally {
             this.player.classList.remove('loading');
         }
@@ -866,14 +835,6 @@ class ConversationPlayer {
         });
     }
 }
-
-// Theme API
-window.AudioPlayerTheme = {
-    setDark: () => document.body.classList.add('dark'),
-    setLight: () => document.body.classList.remove('dark'),
-    toggle: () => document.body.classList.toggle('dark'),
-    isDark: () => document.body.classList.contains('dark')
-};
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
