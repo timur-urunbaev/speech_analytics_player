@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title | default('Conversation Player') }}</title>
+    <link rel="stylesheet" href="{{ css_path | default('player.css') }}">
+</head>
+<body>
+    <div class="conversation-player" id="conversationPlayer">
+        <!-- Markers Container -->
+        <div class="markers-container" id="markersContainer">
+            <div class="markers-track top-markers" id="topMarkers"></div>
+        </div>
+
+        <!-- Waveforms -->
+        <div class="channels-container">
+            <!-- Agent Channel -->
+            <div class="channel" data-channel="agent">
+                <span class="channel-label agent-label">Agent</span>
+                <div class="channel-track" id="agentTrack">
+                    <canvas id="agentCanvas" class="channel-canvas"></canvas>
+                </div>
+            </div>
+
+            <!-- Customer Channel -->
+            <div class="channel" data-channel="customer">
+                <span class="channel-label customer-label">Customer</span>
+                <div class="channel-track" id="customerTrack">
+                    <canvas id="customerCanvas" class="channel-canvas"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Markers -->
+        <div class="markers-container bottom">
+            <div class="markers-track bottom-markers" id="bottomMarkers"></div>
+        </div>
+
+        <!-- Playhead Cursor -->
+        <div class="playhead" id="playhead"></div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <button class="play-btn" id="playBtn" disabled>
+                <svg class="play-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <polygon points="5,3 19,12 5,21"/>
+                </svg>
+                <svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                    <rect x="6" y="4" width="4" height="16"/>
+                    <rect x="14" y="4" width="4" height="16"/>
+                </svg>
+            </button>
+
+            <div class="time-display">
+                <span id="currentTime">00:00</span>
+                <span class="time-separator">/</span>
+                <span id="totalTime">00:00</span>
+            </div>
+
+            <div class="progress-container" id="progressContainer">
+                <div class="progress-track">
+                    <div class="progress-played" id="progressPlayed"></div>
+                    <div class="progress-handle" id="progressHandle"></div>
+                </div>
+            </div>
+
+            <div class="speed-control">
+                <button class="speed-btn" id="speedBtn">1x</button>
+            </div>
+
+            <label class="load-btn">
+                <input type="file" id="fileInput" accept=".wav,audio/wav" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+            </label>
+
+            <div class="sensitivity-control">
+                <label for="sensitivitySlider" title="Adjust noise threshold">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M2 12h4m12 0h4M6 12a6 6 0 0 1 12 0"/>
+                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
+                    </svg>
+                </label>
+                <input type="range" id="sensitivitySlider" min="0" max="100" value="20" title="Sensitivity">
+                <span class="sensitivity-value" id="sensitivityValue">20%</span>
+            </div>
+
+            <button class="collapse-btn" id="collapseBtn" title="Toggle view">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="4 14 12 6 20 14"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script src="{{ js_path | default('player.js') }}"></script>
+    <script>
+        // Sync with parent theme (Gradio)
+        function syncTheme() {
+            try {
+                const isDark = window.parent.document.documentElement.classList.contains('dark');
+                document.body.classList.toggle('dark', isDark);
+            } catch (e) {
+                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                    document.body.classList.add('dark');
+                }
+            }
+        }
+        syncTheme();
+        try {
+            new MutationObserver(syncTheme).observe(
+                window.parent.document.documentElement, 
+                { attributes: true, attributeFilter: ['class'] }
+            );
+        } catch (e) {
+            window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+        }
+    </script>
+    {% if on_load_script %}
+    <script>{{ on_load_script | safe }}</script>
+    {% endif %}
+</body>
+</html>
