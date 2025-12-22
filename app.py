@@ -71,7 +71,7 @@ audio_storage: dict[str, bytes] = {}
 async def player(request: Request):
     """Serve the empty conversation player widget"""
     return templates.TemplateResponse(
-        "player.html",
+        "player.j2",
         {
             "request": request,
             "title": "Conversation Player",
@@ -90,7 +90,7 @@ async def player_route(
     """
     Player widget with optional parameters
     
-    - recording_id: auto-load audio from /audio endpoint
+    - recording_id: auto-load audio from /audio/{recording_id} endpoint
     - markers: JSON string of markers array
     
     Example:
@@ -100,7 +100,7 @@ async def player_route(
     
     # Pass audio URL
     if recording_id:
-        audio_url = f"/audio?recording_id={recording_id}"
+        audio_url = f"/audio/{recording_id}"
         on_load_script += f"window.PLAYER_AUDIO_URL = '{audio_url}';\n"
     
     # Pass markers
@@ -108,7 +108,7 @@ async def player_route(
         on_load_script += f"window.PLAYER_MARKERS = {markers};\n"
     
     return templates.TemplateResponse(
-        "player.html",
+        "player.j2",
         {
             "request": request,
             "title": "Conversation Player",
@@ -121,10 +121,12 @@ async def player_route(
 
 # ============== Audio API ==============
 
-@app.get("/audio")
+@app.get("/audio/{recording_id}")
 async def get_audio(recording_id: str):
     """
     Get audio file by recording_id
+    
+    GET /audio/{recording_id}
     
     Checks in-memory storage first, then file system.
     """
@@ -242,7 +244,7 @@ iframe.contentWindow.postMessage({ type: 'CLEAR_MARKERS' }, '*');
 // Load audio
 iframe.contentWindow.postMessage({
     type: 'LOAD_AUDIO',
-    audioUrl: '/audio?recording_id=call_001'
+    audioUrl: '/audio/call_001'
 }, '*');
                 </pre>
             </div>
