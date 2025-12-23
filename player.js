@@ -18,6 +18,8 @@ class ConversationPlayer {
 
         this.markers = [];
         this.waveformData = { agent: [], customer: [] };
+        this.transcription = null;
+        this.currentSegmentIndex = -1;
 
         this.initElements();
         this.initAudioContext();
@@ -33,6 +35,11 @@ class ConversationPlayer {
             console.log('[Player] Loading markers:', window.PLAYER_MARKERS);
             this.markers = window.PLAYER_MARKERS;
             this.renderMarkers();
+        }
+
+        if (window.PLAYER_TRANSCRIPTION) {
+            console.log('[Player] Loading transcription:', window.PLAYER_TRANSCRIPTION);
+            this.setTranscription(window.PLAYER_TRANSCRIPTION);
         }
 
         if (window.PLAYER_AUDIO_URL) {
@@ -141,6 +148,11 @@ class ConversationPlayer {
 
         // Load button
         this.loadBtn = document.querySelector('.load-btn');
+
+        // Transcription
+        this.transcriptionPanel = document.getElementById('transcriptionPanel');
+        this.transcriptionContent = document.getElementById('transcriptionContent');
+        this.transcriptionToggle = document.getElementById('transcriptionToggle');
     }
 
     initAudioContext() {
@@ -164,13 +176,17 @@ class ConversationPlayer {
 
         this.waveformContainer.addEventListener('click', (e) => this.handleWaveformClick(e));
 
+        if (this.transcriptionToggle) {
+            this.transcriptionToggle.addEventListener('click', () => this.toggleTranscription());
+        }
+
         window.addEventListener('resize', () => this.handleResize());
         document.addEventListener('keydown', (e) => this.handleKeyboard(e));
         window.addEventListener('message', (e) => this.handleMessage(e));
     }
 
     handleMessage(event) {
-        const { type, markers, marker, audioUrl } = event.data || {};
+        const { type, markers, marker, audioUrl, transcription } = event.data || {};
 
         switch (type) {
             case 'SET_MARKERS':
@@ -184,6 +200,12 @@ class ConversationPlayer {
                 break;
             case 'LOAD_AUDIO':
                 if (audioUrl) this.loadAudioFromURL(audioUrl);
+                break;
+            case 'SET_TRANSCRIPTION':
+                if (transcription) this.setTranscription(transcription);
+                break;
+            case 'CLEAR_TRANSCRIPTION':
+                this.clearTranscription();
                 break;
         }
     }
@@ -671,6 +693,7 @@ class ConversationPlayer {
             this.updatePlayheadPosition(percentage);
             this.updateProgress(percentage);
             this.updateTimeDisplay(currentTime);
+            this.updateTranscriptionHighlight(currentTime);
 
             this.animationId = requestAnimationFrame(animate);
         };
@@ -685,7 +708,7 @@ class ConversationPlayer {
         }
     }
 
-    // Public API
+    // Public API - Markers
     addMarker(marker) {
         this.markers.push(marker);
         this.renderMarkers();
@@ -703,6 +726,131 @@ class ConversationPlayer {
 
     getMarkers() {
         return this.markers;
+    }
+
+    // Public API - Transcription
+    setTranscription(data) {
+        this.transcription = data;
+        this.renderTranscription();
+    }
+
+    clearTranscription() {
+        this.transcription = null;
+        this.currentSegmentIndex = -1;
+        if (this.transcriptionContent) {
+            this.transcriptionContent.innerHTML = '<div class="transcription-empty">No transcription available</div>';
+        }
+    }
+
+    getTranscription() {
+        return this.transcription;
+    }
+
+    toggleTranscription() {
+        if (this.transcriptionPanel) {
+            this.transcriptionPanel.classList.toggle('collapsed');
+        }
+    }
+
+    renderTranscription() {
+        if (!this.transcriptionContent || !this.transcription) return;
+
+        const dialogueFlow = this.transcription.dialogue_flow || [];
+        
+        if (dialogueFlow.length === 0) {
+            this.transcriptionContent.innerHTML = '<div class="transcription-empty">No transcription available</div>';
+            return;
+        }
+
+        // Sort by start time
+        const sortedDialogue = [...dialogueFlow].sort((a, b) => a.start - b.start);
+
+        this.transcriptionContent.innerHTML = sortedDialogue.map((segment, index) => {
+            const speaker = segment.speaker || 'unknown';
+            const speakerLabel = speaker === 'operator' ? 'Agent' : 
+                                 speaker === 'user' ? 'Customer' : speaker;
+            const startTime = this.formatTimeShort(segment.start);
+            
+            return `
+                <div class="transcription-segment" data-index="${index}" data-start="${segment.start}" data-end="${segment.end}">
+                    <span class="segment-time">${startTime}</span>
+                    <span class="segment-speaker ${speaker}">${speakerLabel}</span>
+                    <span class="segment-text">${this.escapeHtml(segment.text)}</span>
+                </div>
+            `;
+        }).join('');
+
+        // Bind click events
+        this.transcriptionContent.querySelectorAll('.transcription-segment').forEach(el => {
+            el.addEventListener('click', () => {
+                const start = parseFloat(el.dataset.start);
+                if (this.audioBuffer) {
+                    this.seekTo(start / this.audioBuffer.duration);
+                }
+            });
+        });
+
+        // Store sorted dialogue for highlighting
+        this.sortedDialogue = sortedDialogue;
+    }
+
+    updateTranscriptionHighlight(currentTime) {
+        if (!this.sortedDialogue || this.sortedDialogue.length === 0) return;
+
+        // Find active segment(s)
+        let newActiveIndex = -1;
+        
+        for (let i = 0; i < this.sortedDialogue.length; i++) {
+            const segment = this.sortedDialogue[i];
+            if (currentTime >= segment.start && currentTime <= segment.end) {
+                newActiveIndex = i;
+                break;
+            }
+            // If we've passed the start but not found an exact match, 
+            // find the most recent segment
+            if (currentTime >= segment.start) {
+                newActiveIndex = i;
+            }
+        }
+
+        // Only update if changed
+        if (newActiveIndex !== this.currentSegmentIndex) {
+            // Remove previous active
+            const prevActive = this.transcriptionContent.querySelector('.transcription-segment.active');
+            if (prevActive) {
+                prevActive.classList.remove('active');
+            }
+
+            // Add new active
+            if (newActiveIndex >= 0) {
+                const newActive = this.transcriptionContent.querySelector(`[data-index="${newActiveIndex}"]`);
+                if (newActive) {
+                    newActive.classList.add('active');
+                    
+                    // Auto-scroll to keep active segment visible
+                    this.scrollToSegment(newActive);
+                }
+            }
+
+            this.currentSegmentIndex = newActiveIndex;
+        }
+    }
+
+    scrollToSegment(element) {
+        const container = this.transcriptionContent;
+        const containerRect = container.getBoundingClientRect();
+        const elementRect = element.getBoundingClientRect();
+        
+        // Check if element is out of view
+        if (elementRect.top < containerRect.top || elementRect.bottom > containerRect.bottom) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
     }
 }
 

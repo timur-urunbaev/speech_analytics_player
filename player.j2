@@ -85,6 +85,21 @@
                 </svg>
             </button>
         </div>
+
+        <!-- Transcription Panel -->
+        <div class="transcription-panel" id="transcriptionPanel">
+            <div class="transcription-header">
+                <span class="transcription-title">Transcription</span>
+                <button class="transcription-toggle" id="transcriptionToggle" title="Toggle transcription">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                </button>
+            </div>
+            <div class="transcription-content" id="transcriptionContent">
+                <div class="transcription-empty">No transcription available</div>
+            </div>
+        </div>
     </div>
 
     {% if on_load_script %}
@@ -93,6 +108,7 @@
         {{ on_load_script | safe }}
         console.log('[Player Init] window.PLAYER_AUDIO_URL =', window.PLAYER_AUDIO_URL);
         console.log('[Player Init] window.PLAYER_MARKERS =', window.PLAYER_MARKERS);
+        console.log('[Player Init] window.PLAYER_TRANSCRIPTION =', window.PLAYER_TRANSCRIPTION);
     </script>
     {% endif %}
 
